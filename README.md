@@ -1,16 +1,26 @@
 **The project description**
 
-The IDO app allows to create a token, sale it and distribute via vesting mechanism. Presale and vesting contracts are independent (it's possible to run a presale on chain A then run a vesting on chain B). Meanwhile they can be used together on a single chain.
+The IDO app allows to create a token, sale it and distribute via vesting mechanism. Presale and vesting contracts are independent (it's possible to run a presale on chain A then run a vesting on chain B). However they can be used together on a single chain.
 
-Presale contract can be connected with a VRF. It allows to 
+Minter contract is responsible for creating and minting/burning ERC20 tokens. It can work in minter (used in this project) and faucet mods.
 
-User actions on presale are gas-sponsored.
+Presale contract is responsible for collecting presale funds. Presale contract can be connected with a VRF. It allows to request randomness on create_account action. This randomness will be used on the 1st buy action to calculate and store a user's max_allocation based on his base_allocation from merkle whitelist. The presale config including the whitelist should be set before presale start - after the start thee config becomes immutable. If VRF isn't specified then max_allocation equal base_allocation. A fundraiser can withdraw revenue (fund tokens) at any moment. The presale fee will be charged from the requested amount and sent on the admin address. Presale contract accepts whitelisted stablecoins as fund token however a user should be able to pay in an other token. To make it possible the buy transaction (composed off-chain) should include swap via a swap aggregator (like https://docs.kyberswap.com or even an aggregator of aggregators like https://swap.defillama.com) action. User actions on presale (create_account, buy) should be gas-sponsored.
+
+Vesting contract is responsible for distributing a vesting token with linear schedule (cliff is defined by the difference between vesting start date and presale end date). It can be connected with presale contract that allows vesting contract to query UserPosition per user once on claim (otherwise it should be set in merkle_root). Vesting contract is connected to minter as it can't mint tokens by itself. Vesting contract can be connected with a DEX contract. In this case (if swap option is selected) on claim token can go from minter to vesting, from vesting to dex, swapped on dex and sent to a specified by user address.
+
+Common logic for all 3 contracts:
+1) 2-step admin rotation. To replace the config admin the current admin should call update_config to specify a new admin then the new admin should call confirm_admin_rotation.
+2) Contract pauses. The contract can be paused via update_config. It will disable all actions excluding update_config. To unpause use update_config as well.
 
 **Admin flow**
 
-An admin deploys 3 contracts (presale, vesting, minter) per EVM chain (Monad and Arbitrum initially). Vesting contract can query UserPosition per user once on claim (otherwise it should be set in merkle_root).
+An admin deploys and initializes 3 contracts (presale, vesting, minter) per EVM chain (Monad and Arbitrum initially). At this point his job is done unless the config update isn't required.
 
 **Fundraiser Flow**
 
-Fundraiser creates a token via minter contract. Minter mode should be used for IDO functionality (the contract supports faucet mode which isn't suitable here). Vesting contract should be in MinterOptions.whitelist.
+A fundraiser creates a token via minter contract. Minter mode should be used for IDO functionality (the contract supports faucet mode which isn't suitable here). Vesting contract should be in MinterOptions.whitelist. Fundraiser creates a presale in presale config. Allocations should be written in merkle whitelist considering their growth due to randomness (if VRF is connected). After the end of presale a fundraiser should prepare vesting in vesting contract. If vesting isn't connected to prersale then merkle whitelist should be written based on UserPosition data from presale contract (the client script to fetch all user accounts is required).
+
+**User Flow**
+
+To participate in a presale a user should find himself in a merkle whitelist (provided via backend REST API) first. When a presale starts he should call create_account to send randomness request than can increase his allocation. After that he will be able to buy any amount limited by his max_allocation which should be displayed before his 1st buy (it will be written in storage on 1st buy). Any token whitelisted on a frontend is suitable to participate (it will be swapped to a whitelisted fund token under hood). After presale end a user should wait a vesting start. After that he will be able to claim his vesting tokens (in amount available to claim) at any moment. Optionally he can swap it on claim to an other token whitelisted on frontend. A user also can flash loan tokens (available to claim + tokens locked in vesting). It will take fixed amount fee in a whitelisted stablecoin and send on config admin address.
 

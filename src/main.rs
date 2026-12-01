@@ -25,7 +25,8 @@ pub mod presale {
 
     // === key-value storages ===
 
-    // key = (fundraiser: String, vesting_token: String)
+    // key = (fundraiser: String, vesting_token: String). Note (here and after) the key can be a hash of Strings
+    // rather than a String tuple - what's better in terms of performance or gas consumption
     pub struct PresaleConfig {
         pub fund_token: String,
         /// the contract supports only 6 decimal fund and vesting tokens (to skip decimal conversion)    \
@@ -65,8 +66,8 @@ pub mod presale {
     // === methods by role ===
 
     // 1) admin
-    pub fn init(vrf: Option<String>, fund_token_whitelist: Vec<String>, presale_fee_bps: u16) {}
-    pub fn update_config(
+    pub fn try_init(vrf: Option<String>, fund_token_whitelist: Vec<String>, presale_fee_bps: u16) {}
+    pub fn try_update_config(
         admin: Option<String>,
         vrf: Option<String>,
         fund_token_whitelist: Option<Vec<String>>,
@@ -76,10 +77,10 @@ pub mod presale {
     }
 
     // 2) new admin
-    pub fn confirm_admin_rotation() {}
+    pub fn try_confirm_admin_rotation() {}
 
     // 3) fundraiser
-    pub fn create_presale(
+    pub fn try_create_presale(
         fund_token: String,
         scaled_price: u32,
         start_date: u64,
@@ -88,7 +89,7 @@ pub mod presale {
         merkle_root: Vec<u8>,
     ) {
     }
-    pub fn update_presale_config(
+    pub fn try_update_presale_config(
         fund_token: Option<String>,
         scaled_price: Option<u32>,
         start_date: Option<u64>,
@@ -97,11 +98,100 @@ pub mod presale {
         merkle_root: Option<Vec<u8>>,
     ) {
     }
-    pub fn withdraw_revenue(recipient: Option<String>) {}
+    pub fn try_withdraw_revenue(recipient: Option<String>) {}
 
     // 4) user
-    pub fn create_account(fundraiser: String, vesting_token: String) {}
-    pub fn buy(fundraiser: String, vesting_token: String, amount: u64) {}
+    pub fn try_create_account(fundraiser: String, vesting_token: String) {}
+    pub fn try_buy(fundraiser: String, vesting_token: String, amount: u64) {}
+
+    // queries (an indexing key can be a hash as mentioned above)
+
+    pub fn query_global_config() -> GlobalConfig {
+        unimplemented!()
+    }
+    pub fn query_rotation_state() -> RotationState {
+        unimplemented!()
+    }
+    pub fn query_presale_config(fundraiser: String, vesting_token: String) -> PresaleConfig {
+        unimplemented!()
+    }
+    pub fn query_presale_stats(fundraiser: String, vesting_token: String) -> PresaleStats {
+        unimplemented!()
+    }
+    pub fn query_user_position(
+        user: String,
+        fundraiser: String,
+        vesting_token: String,
+    ) -> UserPosition {
+        unimplemented!()
+    }
+    pub fn query_fundraiser_and_vesting_token_list(
+        amount: u32,
+        // (fundraiser, vesting_token)
+        start_after: Option<(String, String)>,
+        // (fundraiser, vesting_token)
+    ) -> Vec<(String, String)> {
+        unimplemented!()
+    }
+    pub fn query_fundraiser_list(
+        vesting_token: String,
+        amount: u32,
+        // fundraiser
+        start_after: Option<String>,
+        // fundraiser
+    ) -> Vec<String> {
+        unimplemented!()
+    }
+    pub fn query_vesting_token_list(
+        fundraiser: String,
+        amount: u32,
+        // vesting_token
+        start_after: Option<String>,
+        // vesting_token
+    ) -> Vec<String> {
+        unimplemented!()
+    }
+    pub fn query_user_position_list(
+        user: String,
+        amount: u32,
+        // (fundraiser, vesting_token)
+        start_after: Option<(String, String)>,
+        // (fundraiser, vesting_token, user_position)
+    ) -> Vec<(String, String, UserPosition)> {
+        unimplemented!()
+    }
+    pub fn query_presale_stats_list(
+        amount: u32,
+        // (fundraiser, vesting_token)
+        start_after: Option<(String, String)>,
+        // (fundraiser, vesting_token, presale_stats)
+    ) -> Vec<(String, String, PresaleStats)> {
+        unimplemented!()
+    }
+    pub fn query_total_fundraiser_list(
+        amount: u32,
+        // (fundraiser, vesting_token)
+        start_after: Option<(String, String)>,
+        // (fundraiser, vesting_token)
+    ) -> Vec<(String, String)> {
+        unimplemented!()
+    }
+    pub fn query_total_vesting_token_list(
+        amount: u32,
+        // (fundraiser, vesting_token)
+        start_after: Option<(String, String)>,
+        // (fundraiser, vesting_token)
+    ) -> Vec<(String, String)> {
+        unimplemented!()
+    }
+    pub fn query_total_user_list(
+        amount: u32,
+        // (fundraiser, vesting_token)
+        start_after: Option<(String, String)>,
+        // (fundraiser, vesting_token, user)
+    ) -> Vec<(String, String, String)> {
+        unimplemented!()
+    }
 }
 
 pub mod vesting {
@@ -168,7 +258,7 @@ pub mod vesting {
     // === methods by role ===
 
     // 1) admin
-    pub fn init(
+    pub fn try_init(
         minter: String,
         presale: Option<String>,
         dex: Option<String>,
@@ -176,7 +266,7 @@ pub mod vesting {
         flash_loan_fee: u64,
     ) {
     }
-    pub fn update_config(
+    pub fn try_update_config(
         admin: Option<String>,
         minter: Option<String>,
         presale: Option<String>,
@@ -188,11 +278,11 @@ pub mod vesting {
     }
 
     // 2) new admin
-    pub fn confirm_admin_rotation() {}
+    pub fn try_confirm_admin_rotation() {}
 
     // 3) fundraiser
-    pub fn create_vesting(start_date: u64, end_date: u64, merkle_root: Option<Vec<u8>>) {}
-    pub fn update_vesting_config(
+    pub fn try_create_vesting(start_date: u64, end_date: u64, merkle_root: Option<Vec<u8>>) {}
+    pub fn try_update_vesting_config(
         start_date: Option<u64>,
         end_date: Option<u64>,
         merkle_root: Option<Vec<u8>>,
@@ -200,8 +290,82 @@ pub mod vesting {
     }
 
     // 4) user
-    pub fn claim(vesting_token: String, recipient: Option<String>) {}
-    pub fn flash_loan(vesting_token: String, amount: u64) {}
+    pub fn try_claim(
+        vesting_token: String,
+        recipient: Option<String>,
+        token_out: Option<String>,
+        min_amount_out: Option<u64>,
+    ) {
+    }
+    pub fn try_flash_loan(vesting_token: String, amount: u64) {}
+
+    // queries
+
+    pub fn query_global_config() -> GlobalConfig {
+        unimplemented!()
+    }
+    pub fn query_rotation_state() -> RotationState {
+        unimplemented!()
+    }
+    pub fn query_vesting_config(vesting_token: String) -> VestingConfig {
+        unimplemented!()
+    }
+    pub fn query_vesting_stats(vesting_token: String) -> VestingStats {
+        unimplemented!()
+    }
+    pub fn query_user_position(user: String, vesting_token: String) -> UserPosition {
+        unimplemented!()
+    }
+    pub fn query_fundraiser_list(
+        vesting_token: String,
+        amount: u32,
+        // fundraiser
+        start_after: Option<String>,
+        // fundraiser
+    ) -> Vec<String> {
+        unimplemented!()
+    }
+    pub fn query_vesting_token_list(
+        amount: u32,
+        // vesting_token
+        start_after: Option<String>,
+        // vesting_token
+    ) -> Vec<String> {
+        unimplemented!()
+    }
+    pub fn query_user_position_list(
+        user: String,
+        amount: u32,
+        // vesting_token
+        start_after: Option<String>,
+        // (vesting_token, user_position)
+    ) -> Vec<(String, UserPosition)> {
+        unimplemented!()
+    }
+    pub fn query_vesting_stats_list(
+        amount: u32,
+        // vesting_token
+        start_after: Option<String>,
+        // (vesting_token, vesting_stats)
+    ) -> Vec<(String, VestingStats)> {
+        unimplemented!()
+    }
+    pub fn query_total_fundraiser_list(
+        amount: u32,
+        // vesting_token
+        start_after: Option<String>,
+        // (vesting_token, fundraiser)
+    ) -> Vec<(String, String)> {
+        unimplemented!()
+    }
+    pub fn query_total_user_list(
+        amount: u32,
+        // vesting_token
+        start_after: Option<String>,
+        // (vesting_token, user)
+    ) -> Vec<(String, String)> {
+        unimplemented!()
+    }
 }
 
 pub mod minter {
@@ -231,6 +395,7 @@ pub mod minter {
     pub struct TokenConfig {
         /// can update the TokenConfig
         pub owner: String,
+        /// TODO: replace meatadata with all required ERC20 fields
         pub metadata: String,
         pub mode: Mode,
         /// the config becomes immutable on the 1st mint
@@ -258,11 +423,14 @@ pub mod minter {
         pub claim_cooldown: u64,
     }
 
+    // key = (user: String, token_address: String)
+    pub struct LastMintDate(u64);
+
     // === methods by role ===
 
     // 1) admin
-    pub fn init(whitelist: Option<Vec<String>>) {}
-    pub fn update_config(
+    pub fn try_init(whitelist: Option<Vec<String>>) {}
+    pub fn try_update_config(
         admin: Option<String>,
         whitelist: Option<Vec<String>>,
         is_paused: Option<bool>,
@@ -270,11 +438,11 @@ pub mod minter {
     }
 
     // 2) new admin
-    pub fn confirm_admin_rotation() {}
+    pub fn try_confirm_admin_rotation() {}
 
     // 3) token creator
-    pub fn create_token(metadata: String, mode: Mode, max_supply: Option<u64>) {}
-    pub fn update_token_config(
+    pub fn try_create_token(metadata: String, mode: Mode, max_supply: Option<u64>) {}
+    pub fn try_update_token_config(
         owner: Option<String>,
         metadata: Option<String>,
         mode: Option<Mode>,
@@ -282,12 +450,44 @@ pub mod minter {
     }
 
     // 4) minters
-    pub fn mint(token: String, amount: u64, recipient: Option<String>) {}
-    pub fn burn(token: String, amount: u64) {}
+    pub fn try_mint(token: String, amount: u64, recipient: Option<String>) {}
+    pub fn try_burn(token: String, amount: u64) {}
 
     // 5) users
-    pub fn claim(token: String, recipient: Option<String>) {}
-    // pub fn burn(token: String, amount: u64) {}
+    pub fn try_claim(token: String, recipient: Option<String>) {}
+    // pub fn try_burn(token: String, amount: u64) {}
+
+    // queries
+
+    pub fn query_global_config() -> GlobalConfig {
+        unimplemented!()
+    }
+    pub fn query_rotation_state() -> RotationState {
+        unimplemented!()
+    }
+    pub fn query_token_config(token_address: String) -> TokenConfig {
+        unimplemented!()
+    }
+    pub fn query_last_mint_date(user: String, token_address: String) -> u64 {
+        unimplemented!()
+    }
+    pub fn query_token_config_list(
+        owner: String,
+        amount: u32,
+        // token_address: String
+        start_after: Option<String>,
+        // (token_address, token_config)
+    ) -> Vec<(String, TokenConfig)> {
+        unimplemented!()
+    }
+    pub fn query_total_token_config_list(
+        amount: u32,
+        // token_address: String
+        start_after: Option<String>,
+        // (token_address, token_config)
+    ) -> Vec<(String, TokenConfig)> {
+        unimplemented!()
+    }
 }
 
 fn main() {}
