@@ -1,4 +1,9 @@
+// fake 256 bit type as a placeholder
+type U256 = u64;
+
 pub mod presale {
+    use super::*;
+
     // === singleton storages ===
 
     pub struct GlobalConfig {
@@ -14,8 +19,7 @@ pub mod presale {
         pub is_paused: bool,
     }
 
-    /// to transfer ownership from one address to another in 2 steps (for security reasons) \
-    /// used both for app admin and user accounts
+    /// to transfer ownership from one address to another in 2 steps (for security reasons)
     pub struct RotationState {
         pub owner: String,
         pub new_owner: Option<String>,
@@ -25,21 +29,20 @@ pub mod presale {
 
     // === key-value storages ===
 
-    // key = (fundraiser: String, vesting_token: String). Note (here and after) the key can be a hash of Strings
-    // rather than a String tuple - what's better in terms of performance or gas consumption
+    // key = (fundraiser: String, vesting_token: String)
     pub struct PresaleConfig {
         pub fund_token: String,
         /// the contract supports only 6 decimal fund and vesting tokens (to skip decimal conversion)    \
-        /// vesting_token_amount = PRICE_MULTIPLIER * presale_token_amount / scaled_price   \
-        /// scaled_price = PRICE_MULTIPLIER * price
-        pub scaled_price: u32,
+        /// presale_token_amount = floor(scaled_price * vesting_token_amount / PRICE_SCALER)   \
+        /// scaled_price = PRICE_SCALER * price
+        pub scaled_price: u64,
         /// unix timestamp, the config can be updated only before this date
         pub start_date: u64,
         /// unix timestamp
         pub end_date: u64,
-        /// max_allocation = base_allocation + base_allocation * scaled_randomness \
-        /// scaled_randomness = randomness \ max_allocation_divider
-        pub max_allocation_divider: u32,
+        /// max_allocation = floor(base_allocation + base_allocation * scaled_randomness) \
+        /// scaled_randomness = randomness \ max_allocation_scaler
+        pub max_allocation_scaler: u32,
         /// keccak256 merkle root over leaves = keccak(buyer || base_allocation)
         pub merkle_root: Vec<u8>,
     }
@@ -57,8 +60,9 @@ pub mod presale {
 
     // key = (user: String, fundraiser: String, vesting_token: String)
     pub struct UserPosition {
-        /// set on the 1st buy when randomness is already known
-        pub max_allocation: Option<u64>,
+        /// set base_allocation on try_create_account,
+        /// set max_allocation on the 1st buy when randomness is already known
+        pub max_allocation: u64,
         /// bought vesting token amount
         pub bought: u64,
     }
@@ -66,7 +70,12 @@ pub mod presale {
     // === methods by role ===
 
     // 1) admin
-    pub fn try_init(vrf: Option<String>, fund_token_whitelist: Vec<String>, presale_fee_bps: u16) {}
+    pub fn constructor(
+        vrf: Option<String>,
+        fund_token_whitelist: Vec<String>,
+        presale_fee_bps: u16,
+    ) {
+    }
     pub fn try_update_config(
         admin: Option<String>,
         vrf: Option<String>,
@@ -85,7 +94,7 @@ pub mod presale {
         scaled_price: u32,
         start_date: u64,
         end_date: u64,
-        max_allocation_divider: u32,
+        max_allocation_scaler: u32,
         merkle_root: Vec<u8>,
     ) {
     }
@@ -94,17 +103,17 @@ pub mod presale {
         scaled_price: Option<u32>,
         start_date: Option<u64>,
         end_date: Option<u64>,
-        max_allocation_divider: Option<u32>,
+        max_allocation_scaler: Option<u32>,
         merkle_root: Option<Vec<u8>>,
     ) {
     }
     pub fn try_withdraw_revenue(recipient: Option<String>) {}
 
     // 4) user
-    pub fn try_create_account(fundraiser: String, vesting_token: String) {}
-    pub fn try_buy(fundraiser: String, vesting_token: String, amount: u64) {}
+    pub fn try_create_account(fundraiser: String, vesting_token: String, proof: Vec<u8>) {}
+    pub fn try_buy(fundraiser: String, vesting_token: String, vesting_token_amount: U256) {}
 
-    // queries (an indexing key can be a hash as mentioned above)
+    // queries
 
     pub fn query_global_config() -> GlobalConfig {
         unimplemented!()
@@ -195,6 +204,8 @@ pub mod presale {
 }
 
 pub mod vesting {
+    use super::*;
+
     // === singleton storages ===
 
     pub struct GlobalConfig {
@@ -214,8 +225,7 @@ pub mod vesting {
         pub is_paused: bool,
     }
 
-    /// to transfer ownership from one address to another in 2 steps (for security reasons) \
-    /// used both for app admin and user accounts
+    /// to transfer ownership from one address to another in 2 steps (for security reasons)
     pub struct RotationState {
         pub owner: String,
         pub new_owner: Option<String>,
@@ -258,12 +268,12 @@ pub mod vesting {
     // === methods by role ===
 
     // 1) admin
-    pub fn try_init(
+    pub fn constructor(
         minter: String,
         presale: Option<String>,
         dex: Option<String>,
         flash_loan_fee_token_whitelist: Vec<String>,
-        flash_loan_fee: u64,
+        flash_loan_fee: U256,
     ) {
     }
     pub fn try_update_config(
@@ -272,7 +282,7 @@ pub mod vesting {
         presale: Option<String>,
         dex: Option<String>,
         flash_loan_fee_token_whitelist: Option<Vec<String>>,
-        flash_loan_fee: Option<u64>,
+        flash_loan_fee: Option<U256>,
         is_paused: Option<bool>,
     ) {
     }
@@ -294,10 +304,11 @@ pub mod vesting {
         vesting_token: String,
         recipient: Option<String>,
         token_out: Option<String>,
-        min_amount_out: Option<u64>,
+        min_amount_out: Option<U256>,
+        proof: Option<Vec<u8>>,
     ) {
     }
-    pub fn try_flash_loan(vesting_token: String, amount: u64) {}
+    pub fn try_flash_loan(vesting_token: String, amount: U256) {}
 
     // queries
 
@@ -369,6 +380,8 @@ pub mod vesting {
 }
 
 pub mod minter {
+    use super::*;
+
     // === singleton storages ===
 
     pub struct GlobalConfig {
@@ -380,8 +393,7 @@ pub mod minter {
         pub is_paused: bool,
     }
 
-    /// to transfer ownership from one address to another in 2 steps (for security reasons) \
-    /// used both for app admin and user accounts
+    /// to transfer ownership from one address to another in 2 steps (for security reasons)
     pub struct RotationState {
         pub owner: String,
         pub new_owner: Option<String>,
@@ -395,8 +407,6 @@ pub mod minter {
     pub struct TokenConfig {
         /// can update the TokenConfig
         pub owner: String,
-        /// TODO: replace meatadata with all required ERC20 fields
-        pub metadata: String,
         pub mode: Mode,
         /// the config becomes immutable on the 1st mint
         pub is_immutable: bool,
@@ -410,10 +420,8 @@ pub mod minter {
     }
 
     pub struct MinterOptions {
-        /// can mint/burn
+        /// can mint
         pub whitelist: Vec<String>,
-        /// if true any token holder can burn his tokens in minter
-        pub permissionless_burning: bool,
     }
 
     pub struct FaucetOptions {
@@ -429,7 +437,7 @@ pub mod minter {
     // === methods by role ===
 
     // 1) admin
-    pub fn try_init(whitelist: Option<Vec<String>>) {}
+    pub fn constructor(whitelist: Option<Vec<String>>) {}
     pub fn try_update_config(
         admin: Option<String>,
         whitelist: Option<Vec<String>>,
@@ -441,21 +449,21 @@ pub mod minter {
     pub fn try_confirm_admin_rotation() {}
 
     // 3) token creator
-    pub fn try_create_token(metadata: String, mode: Mode, max_supply: Option<u64>) {}
+    pub fn try_create_token(name: String, symbol: String, mode: Mode, max_supply: Option<U256>) {}
     pub fn try_update_token_config(
         owner: Option<String>,
-        metadata: Option<String>,
+        name: Option<String>,
+        symbol: Option<String>,
         mode: Option<Mode>,
+        max_supply: Option<U256>,
     ) {
     }
 
     // 4) minters
-    pub fn try_mint(token: String, amount: u64, recipient: Option<String>) {}
-    pub fn try_burn(token: String, amount: u64) {}
+    pub fn try_mint(token: String, amount: U256, recipient: Option<String>) {}
 
     // 5) users
     pub fn try_claim(token: String, recipient: Option<String>) {}
-    // pub fn try_burn(token: String, amount: u64) {}
 
     // queries
 
