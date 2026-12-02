@@ -9,8 +9,10 @@ pub mod presale {
     pub struct GlobalConfig {
         /// can update GlobalConfig
         pub admin: String,
-        /// ORAO VRF contract https://github.com/orao-network/zkvrf
-        pub vrf: Option<String>,
+        /// Supra VRF router contract https://docs.supra.com/dvrf/overview
+        pub vrf_router: Option<String>,
+        /// to avoid blocked try_buy in case of VRF failures
+        pub randomness_request_timeout: u32,
         /// 6 decimal stablecoins
         pub fund_token_whitelist: Vec<String>,
         /// the fee taken on withdraw_revenue
@@ -40,9 +42,10 @@ pub mod presale {
         pub start_date: u64,
         /// unix timestamp
         pub end_date: u64,
-        /// max_allocation = floor(base_allocation + base_allocation * scaled_randomness) \
-        /// scaled_randomness = randomness \ max_allocation_scaler
-        pub max_allocation_scaler: u32,
+        /// the fee taken on withdraw_revenue, captured on try_create_presale
+        pub presale_fee_bps: u16,
+        /// max_allocation = floor(base_allocation + base_allocation * randomness / max_allocation_scaler)
+        pub max_allocation_scaler: U256,
         /// keccak256 merkle root over leaves = keccak(buyer || base_allocation)
         pub merkle_root: Vec<u8>,
     }
@@ -60,11 +63,17 @@ pub mod presale {
 
     // key = (user: String, fundraiser: String, vesting_token: String)
     pub struct UserPosition {
+        /// unix timestamp, to apply a timeout on randomness request
+        pub created_at: u64,
         /// set base_allocation on try_create_account,
-        /// set max_allocation on the 1st buy when randomness is already known
+        /// set max_allocation on try_consume_randomness
         pub max_allocation: u64,
+        /// false on try_create_account, true on try_consume_randomness
+        pub is_max_allocation_updated: bool,
         /// bought vesting token amount
         pub bought: u64,
+        /// to link randomness response with the presale and user address
+        pub vrf_nonce: U256,
     }
 
     // === methods by role ===
@@ -72,6 +81,7 @@ pub mod presale {
     // 1) admin
     pub fn constructor(
         vrf: Option<String>,
+        randomness_request_timeout: u32,
         fund_token_whitelist: Vec<String>,
         presale_fee_bps: u16,
     ) {
@@ -79,6 +89,7 @@ pub mod presale {
     pub fn try_update_config(
         admin: Option<String>,
         vrf: Option<String>,
+        randomness_request_timeout: Option<u32>,
         fund_token_whitelist: Option<Vec<String>>,
         presale_fee_bps: Option<u16>,
         is_paused: Option<bool>,
@@ -88,32 +99,35 @@ pub mod presale {
     // 2) new admin
     pub fn try_confirm_admin_rotation() {}
 
-    // 3) fundraiser
+    // 3) VRF router
+    pub fn try_consume_randomness(nonce: U256, rng_list: Vec<U256>) {}
+
+    // 4) fundraiser
     pub fn try_create_presale(
         fund_token: String,
-        scaled_price: u32,
+        scaled_price: u64,
         start_date: u64,
         end_date: u64,
-        max_allocation_scaler: u32,
+        max_allocation_scaler: U256,
         merkle_root: Vec<u8>,
     ) {
     }
     pub fn try_update_presale_config(
         fund_token: Option<String>,
-        scaled_price: Option<u32>,
+        scaled_price: Option<u64>,
         start_date: Option<u64>,
         end_date: Option<u64>,
-        max_allocation_scaler: Option<u32>,
+        max_allocation_scaler: Option<U256>,
         merkle_root: Option<Vec<u8>>,
     ) {
     }
     pub fn try_withdraw_revenue(recipient: Option<String>) {}
 
-    // 4) user
+    // 5) user
     pub fn try_create_account(fundraiser: String, vesting_token: String, proof: Vec<u8>) {}
     pub fn try_buy(fundraiser: String, vesting_token: String, vesting_token_amount: U256) {}
 
-    // queries
+    // contract queries
 
     pub fn query_global_config() -> GlobalConfig {
         unimplemented!()
@@ -134,6 +148,9 @@ pub mod presale {
     ) -> UserPosition {
         unimplemented!()
     }
+
+    // indexer queries
+
     pub fn query_fundraiser_and_vesting_token_list(
         amount: u32,
         // (fundraiser, vesting_token)
@@ -201,6 +218,16 @@ pub mod presale {
     ) -> Vec<(String, String, String)> {
         unimplemented!()
     }
+
+    // events
+
+    // event ConfigUpdated(address indexed admin, address pendingNewAdmin, uint64 rotationExpirationDate, address vrfRouter, uint32 randomnessRequestTimeout, address[] fundTokenWhitelist, uint16 presaleFeeBps, bool isPaused);
+    // event PresaleCreated(address indexed fundraiser, address indexed vestingToken, address fundToken, uint64 scaledPrice, uint64 startDate, uint64 endDate, bytes32 merkleRoot);
+    // event PresaleConfigUpdated(address indexed fundraiser, address indexed vestingToken);
+    // event AccountCreated(address indexed user, address indexed fundraiser, address indexed vestingToken, uint64 baseAllocation, uint256 vrfNonce);
+    // event RandomnessFulfilled(address indexed user, address indexed fundraiser, address indexed vestingToken, uint256 randomness);
+    // event Bought(address indexed user, address indexed fundraiser, address indexed vestingToken, uint256 vestingTokenAmount, uint256 fundTokenAmount, uint64 maxAllocation);
+    // event RevenueWithdrawn(address indexed fundraiser, address indexed vestingToken, address recipient, uint256 fundraiserAmount, uint256 feeAmount);
 }
 
 pub mod vesting {
@@ -215,8 +242,8 @@ pub mod vesting {
         pub minter: String,
         /// if None then merkle_root is used to set UserPosition.bought
         pub presale: Option<String>,
-        /// a DEX contract with a pool where the vesting token can be sold
-        pub dex: Option<String>,
+        /// a DEX router contract to sell a vesting token via a specified pool
+        pub dex_router: Option<String>,
         /// 6 decimal stablecoins
         pub flash_loan_fee_token_whitelist: Vec<String>,
         /// fee taken on flash_loan
@@ -242,6 +269,8 @@ pub mod vesting {
         pub start_date: u64,
         /// unix timestamp
         pub end_date: u64,
+        /// a pool to sell the vesting token
+        pub liquidity_pool: Option<String>,
         /// keccak256 merkle root over leaves = keccak(user || bought)
         pub merkle_root: Option<Vec<u8>>,
     }
@@ -271,7 +300,7 @@ pub mod vesting {
     pub fn constructor(
         minter: String,
         presale: Option<String>,
-        dex: Option<String>,
+        dex_router: Option<String>,
         flash_loan_fee_token_whitelist: Vec<String>,
         flash_loan_fee: U256,
     ) {
@@ -280,7 +309,7 @@ pub mod vesting {
         admin: Option<String>,
         minter: Option<String>,
         presale: Option<String>,
-        dex: Option<String>,
+        dex_router: Option<String>,
         flash_loan_fee_token_whitelist: Option<Vec<String>>,
         flash_loan_fee: Option<U256>,
         is_paused: Option<bool>,
@@ -291,10 +320,17 @@ pub mod vesting {
     pub fn try_confirm_admin_rotation() {}
 
     // 3) fundraiser
-    pub fn try_create_vesting(start_date: u64, end_date: u64, merkle_root: Option<Vec<u8>>) {}
+    pub fn try_create_vesting(
+        start_date: u64,
+        end_date: u64,
+        liquidity_pool: Option<String>,
+        merkle_root: Option<Vec<u8>>,
+    ) {
+    }
     pub fn try_update_vesting_config(
         start_date: Option<u64>,
         end_date: Option<u64>,
+        liquidity_pool: Option<String>,
         merkle_root: Option<Vec<u8>>,
     ) {
     }
@@ -303,14 +339,13 @@ pub mod vesting {
     pub fn try_claim(
         vesting_token: String,
         recipient: Option<String>,
-        token_out: Option<String>,
         min_amount_out: Option<U256>,
         proof: Option<Vec<u8>>,
     ) {
     }
     pub fn try_flash_loan(vesting_token: String, amount: U256) {}
 
-    // queries
+    // contract queries
 
     pub fn query_global_config() -> GlobalConfig {
         unimplemented!()
@@ -327,6 +362,9 @@ pub mod vesting {
     pub fn query_user_position(user: String, vesting_token: String) -> UserPosition {
         unimplemented!()
     }
+
+    // indexer queries
+
     pub fn query_fundraiser_list(
         vesting_token: String,
         amount: u32,
@@ -377,6 +415,15 @@ pub mod vesting {
     ) -> Vec<(String, String)> {
         unimplemented!()
     }
+
+    // events
+
+    // event ConfigUpdated(address indexed admin, address pendingNewAdmin, uint64 rotationExpirationDate, address minter, address presale, address dexRouter, address[] flashLoanFeeTokenWhitelist, uint256 flashLoanFee, bool isPaused);
+    // event VestingCreated(address indexed vestingToken, address indexed fundraiser, uint64 startDate, uint64 endDate, bytes32 merkleRoot);
+    // event VestingConfigUpdated(address indexed vestingToken);
+    // event Claimed(address indexed user, address indexed vestingToken, address recipient, uint256 amount, uint256 loanRepaid, address tokenOut);
+    // event FlashLoanTaken(address indexed user, address indexed vestingToken, uint256 amount, address feeToken, uint256 fee);
+    // event FlashLoanRepaid(address indexed user, address indexed vestingToken, uint256 amount);
 }
 
 pub mod minter {
@@ -452,8 +499,6 @@ pub mod minter {
     pub fn try_create_token(name: String, symbol: String, mode: Mode, max_supply: Option<U256>) {}
     pub fn try_update_token_config(
         owner: Option<String>,
-        name: Option<String>,
-        symbol: Option<String>,
         mode: Option<Mode>,
         max_supply: Option<U256>,
     ) {
@@ -465,7 +510,7 @@ pub mod minter {
     // 5) users
     pub fn try_claim(token: String, recipient: Option<String>) {}
 
-    // queries
+    // contract queries
 
     pub fn query_global_config() -> GlobalConfig {
         unimplemented!()
@@ -479,6 +524,9 @@ pub mod minter {
     pub fn query_last_mint_date(user: String, token_address: String) -> u64 {
         unimplemented!()
     }
+
+    // indexer queries
+
     pub fn query_token_config_list(
         owner: String,
         amount: u32,
@@ -496,6 +544,12 @@ pub mod minter {
     ) -> Vec<(String, TokenConfig)> {
         unimplemented!()
     }
+
+    // event ConfigUpdated(address indexed admin, address pendingNewAdmin, uint64 rotationExpirationDate, address[] whitelist, bool isPaused);
+    // event TokenCreated(address indexed token, address indexed owner, string name, string symbol, uint256 maxSupply, uint8 mode);
+    // event TokenConfigUpdated(address indexed token);
+    // event Minted(address indexed token, address indexed minter, address indexed to, uint256 amount);
+    // event FaucetClaimed(address indexed token, address indexed user, uint256 amount);
 }
 
 fn main() {}
