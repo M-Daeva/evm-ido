@@ -11,6 +11,8 @@ pub mod presale {
         pub admin: String,
         /// Supra VRF router contract https://docs.supra.com/dvrf/overview
         pub vrf_router: Option<String>,
+        /// is required by supraRouter.generateRequest
+        pub vrf_client_address: Option<String>,
         /// to avoid blocked try_buy in case of VRF failures
         pub randomness_request_timeout: u32,
         /// 6 decimal stablecoins
@@ -66,7 +68,7 @@ pub mod presale {
         /// unix timestamp, to apply a timeout on randomness request
         pub created_at: u64,
         /// set base_allocation on try_create_account,
-        /// set max_allocation on try_consume_randomness
+        /// set max_allocation on try_consume_randomness (if not timed out)
         pub max_allocation: u64,
         /// false on try_create_account, true on try_consume_randomness
         pub is_max_allocation_updated: bool,
@@ -76,11 +78,21 @@ pub mod presale {
         pub vrf_nonce: U256,
     }
 
+    // key = nonce: U256
+    // the reverse direction: the VRF callback carries only (nonce, rng_list),
+    // so the position is looked up from the nonce
+    pub struct RandomnessRequest {
+        pub user: String,
+        pub fundraiser: String,
+        pub vesting_token: String,
+    }
+
     // === methods by role ===
 
     // 1) admin
     pub fn constructor(
-        vrf: Option<String>,
+        vrf_router: Option<String>,
+        vrf_client_address: Option<String>,
         randomness_request_timeout: u32,
         fund_token_whitelist: Vec<String>,
         presale_fee_bps: u16,
@@ -88,7 +100,8 @@ pub mod presale {
     }
     pub fn try_update_config(
         admin: Option<String>,
-        vrf: Option<String>,
+        vrf_router: Option<String>,
+        vrf_client_address: Option<String>,
         randomness_request_timeout: Option<u32>,
         fund_token_whitelist: Option<Vec<String>>,
         presale_fee_bps: Option<u16>,
@@ -100,6 +113,8 @@ pub mod presale {
     pub fn try_confirm_admin_rotation() {}
 
     // 3) VRF router
+    /// ignores the callback if it arrives after created_at + randomness_request_timeout
+    /// (after the timeout the allocation is final), never reverts
     pub fn try_consume_randomness(nonce: U256, rng_list: Vec<U256>) {}
 
     // 4) fundraiser
@@ -221,7 +236,7 @@ pub mod presale {
 
     // events
 
-    // event ConfigUpdated(address indexed admin, address pendingNewAdmin, uint64 rotationExpirationDate, address vrfRouter, uint32 randomnessRequestTimeout, address[] fundTokenWhitelist, uint16 presaleFeeBps, bool isPaused);
+    // event ConfigUpdated(address indexed admin, address pendingNewAdmin, uint64 rotationExpirationDate, address vrfRouter, address vrfClientAddress, uint32 randomnessRequestTimeout, address[] fundTokenWhitelist, uint16 presaleFeeBps, bool isPaused);
     // event PresaleCreated(address indexed fundraiser, address indexed vestingToken, address fundToken, uint64 scaledPrice, uint64 startDate, uint64 endDate, bytes32 merkleRoot);
     // event PresaleConfigUpdated(address indexed fundraiser, address indexed vestingToken);
     // event AccountCreated(address indexed user, address indexed fundraiser, address indexed vestingToken, uint64 baseAllocation, uint256 vrfNonce);
@@ -336,10 +351,13 @@ pub mod vesting {
     }
 
     // 4) user
+    /// if min_amount_out is set (swap) then expired_at is required:
+    /// revert if block.timestamp > expired_at (stale tx protection, D27)
     pub fn try_claim(
         vesting_token: String,
         recipient: Option<String>,
         min_amount_out: Option<U256>,
+        expired_at: Option<u64>,
         proof: Option<Vec<u8>>,
     ) {
     }
