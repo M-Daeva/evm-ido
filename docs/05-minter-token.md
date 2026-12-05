@@ -30,7 +30,7 @@ Creates and mints ERC20 tokens. Two modes:
 | `bool paused` | 0 | 1..2 | |
 | `address[] whitelist` | 1 | length | elements at `keccak256(base+1)`; who can create tokens (if enabled) |
 
-### 2.2 `TokenConfig` (mapping value) — 2 fixed slots + array payload
+### 2.2 `TokenConfig` (mapping value) — 3 fixed slots + array payload
 
 key = `tokenAddress` (`mapping(address => TokenConfig)`)
 
@@ -40,9 +40,15 @@ key = `tokenAddress` (`mapping(address => TokenConfig)`)
 | `uint8 mode` | 0 | 20..21 | `1` = MINTER, `2` = FAUCET |
 | `bool isImmutable` | 0 | 21..22 | set on the 1st mint (config frozen) |
 | `uint64 claimableAmount` | 0 | 22..30 | FAUCET: per-claim amount |
-| `uint64 claimCooldown` | 0 | 30..38 | FAUCET: seconds |
-| `bool initialized` | 0 | 38..39 | existence flag |
-| `address[] minterWhitelist` | 1 | length | elements at `keccak256(base+1)`; MINTER: who can mint |
+| `uint64 claimCooldown` | 1 | 0..8 | FAUCET: seconds |
+| `bool initialized` | 1 | 8..9 | existence flag |
+| `address[] minterWhitelist` | 2 | length | elements at `keccak256(base+2)`; MINTER: who can mint |
+
+> **Corrected 2026-12-05 (revision):** the previous table placed `claimCooldown` at
+> 30..38 and `initialized` at 38..39 — impossible: solc packs greedily but never splits an
+> item across the 32-byte slot boundary (`30 + 8 > 32`), so `claimCooldown` starts slot 1.
+> Verified against `forge inspect Minter storageLayout`. The **field order is unchanged**
+> (it matches the Rust struct); only the byte offsets were miscomputed.
 
 ### 2.3 Other state
 
@@ -150,12 +156,18 @@ With reproducible builds and identical `tokenImplementation` addresses on both c
 (D-docs-3/4), the **same (creator, name, symbol) yields the same token address on Monad and
 Arbitrum** — convenient for users and indexers. See 09-deployment §5.
 
-## 7. Size (draft, pre-revision)
+## 7. Size (measured after the revision, `forge build --sizes`)
 
-Minter **13,631 B**, IdoToken **6,197 B** (EIP-170 limit 24,576 B — comfortable).
+| Contract | Runtime | EIP-170 limit |
+|---|---|---|
+| Minter | 12,566 B | 24,576 B |
+| IdoToken | 3,964 B | 24,576 B |
+
+Comfortable headroom.
 
 ## 8. Revision checklist (draft → spec)
 
-- [ ] Emit `ConfigUpdated` in `initialize` (D-docs-1).
-- [ ] Move state to the `ido.minter.storage.v1` ERC-7201 namespace (D-docs-2).
-- [ ] Keep §2 layout byte-exact.
+- [x] Emit `ConfigUpdated` in `initialize` (D-docs-1).
+- [x] Move state to the `ido.minter.storage.v1` ERC-7201 namespace (D-docs-2).
+- [x] Keep §2 layout byte-exact (offsets in §2.2 corrected — see the note there; the
+      pre-revision draft's struct order was already right).
